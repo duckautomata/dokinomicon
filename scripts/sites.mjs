@@ -69,6 +69,11 @@ const build = (args) => {
         const missing = PUBLIC_FILES.filter((f) => !fs.existsSync(path.join(root, "public", site.id, f)));
         if (missing.length) console.warn(`\nWarning: public/${site.id}/ is missing ${missing.join(", ")}`);
     }
+
+    // The names in assets/ change with their content, so browsers can keep those files for good.
+    // Cloudflare only reads _headers from the root of dist/.
+    const rules = all.map((s) => `/${s.slug}/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n`);
+    fs.writeFileSync(path.join(root, "dist", "_headers"), rules.join(""));
 };
 
 const [command, ...rest] = process.argv.slice(2);
