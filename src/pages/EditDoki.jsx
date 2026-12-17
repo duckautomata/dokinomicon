@@ -1,21 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import TurnstileWidget from "../components/TurnstileWidget";
-import ImageDropZone from "../components/ImageDropZone";
-import UnsavedChangesGuard from "../components/UnsavedChangesGuard";
+import { useParams } from "react-router-dom";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Divider from "@mui/material/Divider";
+import IconButton from "@mui/material/IconButton";
+import Stack from "@mui/material/Stack";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
+import Typography from "@mui/material/Typography";
+import DeleteOutlined from "@mui/icons-material/DeleteOutlined";
+import Undo from "@mui/icons-material/Undo";
 import ConfirmSubmitModal from "../components/ConfirmSubmitModal";
+import DokiFields from "../components/DokiFields";
+import ImageRow from "../components/ImageRow";
+import NewImages from "../components/NewImages";
+import Page, { Loading } from "../components/Page";
+import SuggestionSent from "../components/SuggestionSent";
+import TextInput from "../components/TextInput";
+import TurnstileWidget from "../components/TurnstileWidget";
+import UnsavedChangesGuard from "../components/UnsavedChangesGuard";
 import { fetchPublicConfig, uploadImage, submitSuggestion, validateImageFile } from "../utils/contentApi";
 import { saveSuggestionId } from "../utils/suggestionIds";
 import { site } from "../site";
 import { LOG_ERROR } from "../utils/debug";
 import notFoundImage from "../assets/404.png";
-import "./SuggestionForms.css";
 
 /**
  * @typedef {import("../store/types").DokiData} DokiData
  */
-
-const IMAGE_TYPES = ["Headshot", "Reference", "Screenshot", "Asset", "Other"];
 
 const tagsToText = (tags) => (Array.isArray(tags) ? tags.join(", ") : "");
 
@@ -245,21 +258,20 @@ export default function EditDoki({ data }) {
 
     if (!doki) {
         return (
-            <div className="suggestion-page">
-                <Link to="/" className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Gallery
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <img src={notFoundImage} alt="Not found" className="not-found-image" />
-                    <h1 className="suggestion-title">{site.noun} not found</h1>
-                    <p className="suggestion-subtitle">
+            <Page
+                back={{ to: "/", label: "Back to Gallery" }}
+                image={notFoundImage}
+                title={`${site.noun} not found`}
+                description={
+                    <>
                         No {site.noun.toLowerCase()} was found with id <code>{doki_id}</code>.
-                    </p>
-                </div>
-            </div>
+                    </>
+                }
+            />
         );
     }
 
+    const back = { to: `/view/${doki.doki_id}`, label: `Back to ${site.noun}` };
     const editHasFieldChanges = Object.keys(editChanges).length > 0;
     const editHasNewImages = uploadedImages.length > 0;
     const editHasExistingImageChanges =
@@ -303,26 +315,12 @@ export default function EditDoki({ data }) {
         setUploadedImages((prev) => prev.filter((img) => img.id !== id));
     };
 
-    const handleUploadedTypeChange = (id, newType) => {
-        setUploadedImages((prev) => prev.map((img) => (img.id === id ? { ...img, image_type: newType } : img)));
+    const handleUploadedChange = (id, patch) => {
+        setUploadedImages((prev) => prev.map((img) => (img.id === id ? { ...img, ...patch } : img)));
     };
 
-    const handleUploadedSourceChange = (id, newSource) => {
-        setUploadedImages((prev) => prev.map((img) => (img.id === id ? { ...img, source: newSource } : img)));
-    };
-
-    const handleExistingTypeChange = (imageId, newType) => {
-        setExistingImageState((prev) => ({
-            ...prev,
-            [imageId]: { ...prev[imageId], image_type: newType },
-        }));
-    };
-
-    const handleExistingSourceChange = (imageId, newSource) => {
-        setExistingImageState((prev) => ({
-            ...prev,
-            [imageId]: { ...prev[imageId], source: newSource },
-        }));
+    const handleExistingChange = (imageId, patch) => {
+        setExistingImageState((prev) => ({ ...prev, [imageId]: { ...prev[imageId], ...patch } }));
     };
 
     const handleToggleExistingDelete = (imageId) => {
@@ -450,72 +448,24 @@ export default function EditDoki({ data }) {
 
     if (cfgError) {
         return (
-            <div className="suggestion-page">
-                <Link to={`/view/${doki.doki_id}`} className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to {site.noun}
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <div className="suggestion-status error">Failed to load suggestion config: {cfgError}</div>
-                </div>
-            </div>
+            <Page back={back}>
+                <Alert severity="error">Failed to load suggestion config: {cfgError}</Alert>
+            </Page>
         );
     }
 
-    if (!cfg) {
-        return (
-            <div className="suggestion-page">
-                <div className="suggestion-loading">Loading suggestion form…</div>
-            </div>
-        );
-    }
+    if (!cfg) return <Loading>Loading suggestion form…</Loading>;
 
-    if (success) {
-        return (
-            <div className="suggestion-page">
-                <Link to={`/view/${doki.doki_id}`} className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to {site.noun}
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <h1 className="suggestion-title">Thanks!</h1>
-                    <p className="suggestion-subtitle">
-                        Your {mode === "delete" ? "deletion" : "edit"} suggestion has been submitted for review.
-                        Reference ID: <code>{success.id}</code> (saved on this device, you can track it under My
-                        Suggestions).
-                    </p>
-                    <div className="suggestion-actions">
-                        <Link to="/my-suggestions" className="suggestion-submit-btn" style={{ textDecoration: "none" }}>
-                            View Status
-                        </Link>
-                        <Link
-                            to={`/view/${doki.doki_id}`}
-                            className="suggestion-secondary-btn"
-                            style={{ textDecoration: "none" }}
-                        >
-                            Back to {site.noun}
-                        </Link>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+    if (success) return <SuggestionSent id={success.id} back={back} />;
 
-    const maxMb = (cfg.max_image_bytes / (1024 * 1024)).toFixed(0);
-    // An older server reports a single cap; a newer one gives video its own, larger one.
-    const maxVideoMb = ((cfg.max_video_bytes ?? cfg.max_image_bytes) / (1024 * 1024)).toFixed(0);
-    const sizeHint =
-        maxVideoMb === maxMb ? `up to ${maxMb} MB` : `images up to ${maxMb} MB · videos up to ${maxVideoMb} MB`;
-    const acceptList = (cfg.supported_formats ?? []).map((f) => `.${f}`).join(",");
     const currentHeadshot = doki.images?.Headshot?.[0];
 
-    let dropzoneOverlay = null;
-    if (busy === "uploading") {
-        dropzoneOverlay = pickedQueue.length > 1 ? `Uploading… (${pickedQueue.length} left)` : "Uploading…";
-    } else if (pickedQueue.length > 0 && turnstileToken === null) {
-        dropzoneOverlay = "Waiting for verification…";
-    }
-
     return (
-        <div className="suggestion-page">
+        <Page
+            back={back}
+            title={`Suggest a Change to ${doki.name}`}
+            description="An admin reviews every suggestion before anything changes on the site."
+        >
             <UnsavedChangesGuard when={isDirty} />
             <ConfirmSubmitModal
                 open={confirmOpen}
@@ -537,427 +487,189 @@ export default function EditDoki({ data }) {
                 onConfirm={performSubmit}
                 onCancel={() => setConfirmOpen(false)}
             />
-            <Link to={`/view/${doki.doki_id}`} className="suggestion-back">
-                <span className="back-arrow">←</span> Back to {site.noun}
-            </Link>
-            <div className="suggestion-card glass-panel">
-                <h1 className="suggestion-title">Suggest a Change</h1>
-                <p className="suggestion-subtitle">
-                    Editing <strong>{doki.name}</strong>. An admin will review before any changes go live.
-                </p>
 
-                <div className="suggestion-mode-tabs" role="tablist">
-                    <button
-                        type="button"
-                        role="tab"
-                        className={`suggestion-mode-tab ${mode === "edit" ? "active" : ""}`}
-                        aria-selected={mode === "edit"}
-                        onClick={() => handleModeChange("edit")}
-                    >
-                        Edit
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        className={`suggestion-mode-tab ${mode === "delete" ? "active" : ""}`}
-                        aria-selected={mode === "delete"}
-                        onClick={() => handleModeChange("delete")}
-                    >
-                        Delete
-                    </button>
-                </div>
+            <ToggleButtonGroup
+                exclusive
+                size="small"
+                color="primary"
+                value={mode}
+                onChange={(_event, next) => next && handleModeChange(next)}
+                aria-label="Kind of change"
+                sx={{ mb: 3 }}
+            >
+                <ToggleButton value="edit" sx={{ px: 2 }}>
+                    Edit
+                </ToggleButton>
+                <ToggleButton value="delete" sx={{ px: 2 }}>
+                    Delete
+                </ToggleButton>
+            </ToggleButtonGroup>
 
-                <form className="suggestion-form" onSubmit={handleSubmit}>
-                    {mode === "edit" ? (
-                        <>
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-name">
-                                    Name <span className="suggestion-field-required">*</span>
-                                </label>
-                                <input
-                                    id="edit-name"
-                                    className="suggestion-input"
-                                    type="text"
-                                    value={name}
-                                    onChange={(e) => setName(e.target.value)}
-                                    required
-                                    maxLength={100}
-                                />
-                            </div>
+            <Stack component="form" spacing={3} onSubmit={handleSubmit}>
+                {mode === "edit" ? (
+                    <>
+                        <DokiFields
+                            idPrefix="edit"
+                            fields={{
+                                name: [name, setName],
+                                artists: [artists, setArtists],
+                                description: [description, setDescription],
+                                debutDate: [debutDate, setDebutDate],
+                                debutStream: [debutStream, setDebutStream],
+                                group: [group, setGroup],
+                                tags: [tagsText, setTagsText],
+                            }}
+                            groupOptions={groupOptions}
+                        />
 
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-artists">
-                                    Artists <span className="suggestion-field-hint">(comma separated)</span>
-                                </label>
-                                <input
-                                    id="edit-artists"
-                                    className="suggestion-input"
-                                    type="text"
-                                    value={artists}
-                                    onChange={(e) => setArtists(e.target.value)}
-                                    maxLength={500}
-                                />
-                            </div>
-
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-description">
-                                    Description
-                                </label>
-                                <textarea
-                                    id="edit-description"
-                                    className="suggestion-textarea"
-                                    value={description}
-                                    onChange={(e) => setDescription(e.target.value)}
-                                    maxLength={5000}
-                                />
-                            </div>
-
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-debut-date">
-                                    Debut Date <span className="suggestion-field-hint">(YYYY-MM-DD)</span>
-                                </label>
-                                <input
-                                    id="edit-debut-date"
-                                    className="suggestion-input"
-                                    type="text"
-                                    value={debutDate}
-                                    onChange={(e) => setDebutDate(e.target.value)}
-                                    maxLength={32}
-                                />
-                            </div>
-
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-debut-stream">
-                                    Debut Stream <span className="suggestion-field-hint">(VOD URL)</span>
-                                </label>
-                                <input
-                                    id="edit-debut-stream"
-                                    className="suggestion-input"
-                                    type="text"
-                                    value={debutStream}
-                                    onChange={(e) => setDebutStream(e.target.value)}
-                                    maxLength={500}
-                                />
-                            </div>
-
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-group">
-                                    Group
-                                </label>
-                                <select
-                                    id="edit-group"
-                                    className="suggestion-select"
-                                    value={group}
-                                    onChange={(e) => setGroup(e.target.value)}
-                                >
-                                    <option value="">-None-</option>
-                                    {groupOptions.map((g) => (
-                                        <option key={g} value={g}>
-                                            {g}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-tags">
-                                    Tags <span className="suggestion-field-hint">(comma separated)</span>
-                                </label>
-                                <input
-                                    id="edit-tags"
-                                    className="suggestion-input"
-                                    type="text"
-                                    value={tagsText}
-                                    onChange={(e) => setTagsText(e.target.value)}
-                                />
-                            </div>
-
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="edit-notes">
-                                    Notes <span className="suggestion-field-hint">(context for the reviewer)</span>
-                                </label>
-                                <textarea
-                                    id="edit-notes"
-                                    className="suggestion-textarea"
-                                    value={notes}
-                                    onChange={(e) => setNotes(e.target.value)}
-                                    maxLength={2000}
-                                />
-                            </div>
-
-                            {allExistingImages.length > 0 && (
-                                <div className="suggestion-image-list-section">
-                                    <span className="suggestion-field-label">
-                                        Current Images{" "}
-                                        <span className="suggestion-field-hint">
-                                            ({allExistingImages.length}) · edit type/source or mark for deletion
-                                        </span>
-                                    </span>
-                                    <div className="suggestion-image-list">
-                                        {allExistingImages.map((img) => {
-                                            const state = existingImageState[img.image_id] ?? {
-                                                image_type: img.image_type ?? "",
-                                                source: img.source ?? "",
-                                                deleted: false,
-                                            };
-                                            const isDeleted = !!state.deleted;
-                                            const label = img.image_name || img.image_id;
-                                            return (
-                                                <div
-                                                    key={img.image_id}
-                                                    className={`suggestion-image-row ${isDeleted ? "marked-deleted" : ""}`}
-                                                >
-                                                    <div className="suggestion-image-row-thumb">
-                                                        <img
-                                                            src={img.urlThumb || img.urlWebp}
-                                                            alt={label}
-                                                            loading="lazy"
-                                                        />
-                                                    </div>
-                                                    <div className="suggestion-image-row-fields">
-                                                        {isDeleted ? (
-                                                            <span className="suggestion-image-row-deleted-label">
-                                                                Will request deletion
-                                                            </span>
-                                                        ) : (
-                                                            <>
-                                                                <select
-                                                                    className="suggestion-image-row-type"
-                                                                    value={state.image_type}
-                                                                    onChange={(e) =>
-                                                                        handleExistingTypeChange(
-                                                                            img.image_id,
-                                                                            e.target.value,
-                                                                        )
-                                                                    }
-                                                                    disabled={!!busy}
-                                                                    aria-label={`Type for ${label}`}
-                                                                >
-                                                                    {IMAGE_TYPES.map((opt) => (
-                                                                        <option key={opt} value={opt}>
-                                                                            {opt}
-                                                                        </option>
-                                                                    ))}
-                                                                </select>
-                                                                <input
-                                                                    className="suggestion-image-row-source"
-                                                                    type="text"
-                                                                    value={state.source}
-                                                                    onChange={(e) =>
-                                                                        handleExistingSourceChange(
-                                                                            img.image_id,
-                                                                            e.target.value,
-                                                                        )
-                                                                    }
-                                                                    placeholder="Source (tweet URL or @artist)"
-                                                                    maxLength={500}
-                                                                    disabled={!!busy}
-                                                                    aria-label={`Source for ${label}`}
-                                                                />
-                                                            </>
-                                                        )}
-                                                    </div>
-                                                    <button
-                                                        type="button"
-                                                        className="suggestion-image-row-remove"
+                        {allExistingImages.length > 0 && (
+                            <div>
+                                <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 500, mb: 1 }}>
+                                    Current Images ({allExistingImages.length})
+                                </Typography>
+                                <Stack spacing={1.5} divider={<Divider flexItem />}>
+                                    {allExistingImages.map((img) => {
+                                        const state = existingImageState[img.image_id] ?? {
+                                            image_type: img.image_type ?? "",
+                                            source: img.source ?? "",
+                                            deleted: false,
+                                        };
+                                        const label = img.image_name || img.image_id;
+                                        return (
+                                            <ImageRow
+                                                key={img.image_id}
+                                                id={img.image_id}
+                                                name={label}
+                                                previewSrc={img.urlThumb || img.urlWebp}
+                                                type={state.image_type}
+                                                source={state.source}
+                                                onChange={(patch) => handleExistingChange(img.image_id, patch)}
+                                                disabled={!!busy}
+                                                note={state.deleted ? "Will request deletion" : undefined}
+                                                action={
+                                                    <IconButton
+                                                        size="small"
                                                         onClick={() => handleToggleExistingDelete(img.image_id)}
+                                                        disabled={!!busy}
+                                                        title={state.deleted ? "Undo deletion" : "Mark for deletion"}
                                                         aria-label={
-                                                            isDeleted
+                                                            state.deleted
                                                                 ? `Undo deletion of ${label}`
                                                                 : `Mark ${label} for deletion`
                                                         }
-                                                        title={isDeleted ? "Undo deletion" : "Mark for deletion"}
-                                                        disabled={!!busy}
                                                     >
-                                                        {isDeleted ? "↺" : "×"}
-                                                    </button>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="suggestion-image-list-section">
-                                <span className="suggestion-field-label">
-                                    New Images{" "}
-                                    <span className="suggestion-field-hint">
-                                        (optional · {sizeHint} · {(cfg.supported_formats ?? []).join(", ")})
-                                    </span>
-                                </span>
-
-                                {uploadedImages.length > 0 && (
-                                    <div className="suggestion-image-list">
-                                        {uploadedImages.map((img) => (
-                                            <div key={img.id} className="suggestion-image-row">
-                                                <div className="suggestion-image-row-thumb">
-                                                    <img src={img.urls.preview} alt="" />
-                                                </div>
-                                                <div className="suggestion-image-row-fields">
-                                                    <select
-                                                        className={`suggestion-image-row-type ${
-                                                            img.image_type ? "" : "is-empty"
-                                                        }`}
-                                                        value={img.image_type}
-                                                        onChange={(e) =>
-                                                            handleUploadedTypeChange(img.id, e.target.value)
-                                                        }
-                                                        disabled={!!busy}
-                                                        aria-label={`Type for ${img.file_name}`}
-                                                    >
-                                                        <option value="">Image Type</option>
-                                                        {IMAGE_TYPES.map((opt) => (
-                                                            <option key={opt} value={opt}>
-                                                                {opt}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                    <input
-                                                        className="suggestion-image-row-source"
-                                                        type="text"
-                                                        value={img.source ?? ""}
-                                                        onChange={(e) =>
-                                                            handleUploadedSourceChange(img.id, e.target.value)
-                                                        }
-                                                        placeholder="Source (tweet URL or @artist)"
-                                                        maxLength={500}
-                                                        disabled={!!busy}
-                                                        aria-label={`Source for ${img.file_name}`}
-                                                    />
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    className="suggestion-image-row-remove"
-                                                    onClick={() => handleRemoveUploaded(img.id)}
-                                                    aria-label={`Remove ${img.file_name}`}
-                                                    disabled={!!busy}
-                                                >
-                                                    ×
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-
-                                <div className="suggestion-image-add-block">
-                                    <details className="suggestion-image-type-guide">
-                                        <summary>What does each type mean?</summary>
-                                        <ul>
-                                            <li>
-                                                <strong>Headshot</strong>: the main image shown on the homepage
-                                            </li>
-                                            <li>
-                                                <strong>Reference</strong>: reference images that artists or fans can
-                                                use
-                                            </li>
-                                            <li>
-                                                <strong>Screenshot</strong>: captures from a stream or video
-                                            </li>
-                                            <li>
-                                                <strong>Asset</strong>: images that can be used for edits or creations
-                                            </li>
-                                            <li>
-                                                <strong>Other</strong>: anything else
-                                            </li>
-                                        </ul>
-                                    </details>
-
-                                    <div className="suggestion-image-add-dropzone">
-                                        <ImageDropZone
-                                            accept={acceptList}
-                                            multiple
-                                            onSelect={handleFileSelected}
-                                            previewSrc={localPreviewUrl}
-                                            overlay={dropzoneOverlay}
-                                            onClear={handleClearQueue}
-                                            clearable={pickedQueue.length > 0 && !busy}
-                                            placeholder="Drop one or many images, or click"
-                                            hint="Set the type & source on each row after upload"
-                                            disabled={busy === "submitting"}
-                                        />
-                                    </div>
-                                </div>
+                                                        {state.deleted ? (
+                                                            <Undo fontSize="small" />
+                                                        ) : (
+                                                            <DeleteOutlined fontSize="small" />
+                                                        )}
+                                                    </IconButton>
+                                                }
+                                            />
+                                        );
+                                    })}
+                                </Stack>
                             </div>
+                        )}
 
-                            {!editHasFieldChanges && !editHasNewImages && !editHasExistingImageChanges && (
-                                <div className="suggestion-status info">
-                                    Make a change above (edit a field, add a new image, or edit/delete a current image)
-                                    to enable submission.
-                                </div>
-                            )}
+                        <NewImages
+                            title="New Images"
+                            cfg={cfg}
+                            images={uploadedImages}
+                            onChange={handleUploadedChange}
+                            onRemove={handleRemoveUploaded}
+                            onSelect={handleFileSelected}
+                            onClearQueue={handleClearQueue}
+                            queueLength={pickedQueue.length}
+                            previewSrc={localPreviewUrl}
+                            busy={busy}
+                            isVerified={turnstileToken !== null}
+                        />
+
+                        <TextInput
+                            id="edit-notes"
+                            label="Notes for the reviewer"
+                            multiline
+                            minRows={3}
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            inputProps={{ maxLength: 2000 }}
+                        />
+                    </>
+                ) : (
+                    <>
+                        {currentHeadshot && (
+                            <Box
+                                component="img"
+                                src={currentHeadshot.urlWebp}
+                                alt={`Current ${doki.name}`}
+                                sx={{ maxWidth: 200, maxHeight: 200, alignSelf: "flex-start", borderRadius: 1 }}
+                            />
+                        )}
+                        <TextInput
+                            id="delete-reason"
+                            label="Reason"
+                            required
+                            multiline
+                            minRows={3}
+                            value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            placeholder={`e.g. duplicate of another ${site.noun.toLowerCase()}, violates guidelines, …`}
+                            inputProps={{ maxLength: 2000 }}
+                        />
+                    </>
+                )}
+
+                {turnstileEnabled && (
+                    <TurnstileWidget
+                        siteKey={cfg.turnstile_site_key}
+                        onToken={setTurnstileToken}
+                        resetRef={turnstileResetRef}
+                    />
+                )}
+
+                {error && <Alert severity="error">{error}</Alert>}
+
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5 }}>
+                    {mode === "edit" ? (
+                        <>
+                            <Button
+                                type="submit"
+                                variant="contained"
+                                size="large"
+                                loading={busy === "submitting"}
+                                loadingPosition="start"
+                                disabled={!canSubmitEdit}
+                            >
+                                {busy === "submitting" ? "Submitting…" : "Submit Edit"}
+                            </Button>
+                            <Button
+                                size="large"
+                                color="inherit"
+                                onClick={handleResetEdits}
+                                disabled={
+                                    !!busy ||
+                                    (!editHasFieldChanges && !editHasNewImages && !editHasExistingImageChanges)
+                                }
+                            >
+                                Reset Changes
+                            </Button>
                         </>
                     ) : (
-                        <>
-                            <div className="suggestion-image-section">
-                                <span className="suggestion-field-label">Current</span>
-                                {currentHeadshot ? (
-                                    <div className="suggestion-image-display compact">
-                                        <img src={currentHeadshot.urlWebp} alt={`Current ${doki.name}`} />
-                                    </div>
-                                ) : (
-                                    <div className="suggestion-image-display compact" />
-                                )}
-                            </div>
-                            <div className="suggestion-status info">
-                                You are requesting deletion of <strong>{doki.name}</strong>. Tell the reviewer why.
-                            </div>
-                            <div className="suggestion-field">
-                                <label className="suggestion-field-label" htmlFor="delete-reason">
-                                    Reason <span className="suggestion-field-required">*</span>
-                                </label>
-                                <textarea
-                                    id="delete-reason"
-                                    className="suggestion-textarea"
-                                    value={reason}
-                                    onChange={(e) => setReason(e.target.value)}
-                                    placeholder={`e.g. duplicate of another ${site.noun.toLowerCase()}, violates guidelines, …`}
-                                    required
-                                    maxLength={2000}
-                                />
-                            </div>
-                        </>
+                        <Button
+                            type="submit"
+                            variant="contained"
+                            color="error"
+                            size="large"
+                            loading={busy === "submitting"}
+                            loadingPosition="start"
+                            disabled={!canSubmitDelete}
+                        >
+                            {busy === "submitting" ? "Submitting…" : "Request Deletion"}
+                        </Button>
                     )}
-
-                    {turnstileEnabled && (
-                        <div className="suggestion-turnstile-block">
-                            <span className="suggestion-field-hint">Human verification:</span>
-                            <TurnstileWidget
-                                enabled={turnstileEnabled}
-                                siteKey={cfg.turnstile_site_key}
-                                onToken={setTurnstileToken}
-                                resetRef={turnstileResetRef}
-                            />
-                        </div>
-                    )}
-
-                    {error && <div className="suggestion-status error">{error}</div>}
-
-                    <div className="suggestion-actions">
-                        {mode === "edit" ? (
-                            <>
-                                <button type="submit" className="suggestion-submit-btn" disabled={!canSubmitEdit}>
-                                    {busy === "submitting" ? "Submitting…" : "Submit Edit"}
-                                </button>
-                                <button
-                                    type="button"
-                                    className="suggestion-secondary-btn"
-                                    onClick={handleResetEdits}
-                                    disabled={
-                                        !!busy ||
-                                        (!editHasFieldChanges && !editHasNewImages && !editHasExistingImageChanges)
-                                    }
-                                >
-                                    Reset Changes
-                                </button>
-                            </>
-                        ) : (
-                            <button type="submit" className="suggestion-submit-btn danger" disabled={!canSubmitDelete}>
-                                {busy === "submitting" ? "Submitting…" : "Request Deletion"}
-                            </button>
-                        )}
-                    </div>
-                </form>
-            </div>
-        </div>
+                </Box>
+            </Stack>
+        </Page>
     );
 }

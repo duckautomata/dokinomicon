@@ -1,9 +1,21 @@
 import { Link } from "react-router-dom";
+import Typography from "@mui/material/Typography";
+import { styled } from "@mui/material/styles";
+import Thumb from "./Thumb";
+import { thumbCard } from "../theme";
 
 /**
  * @typedef {import("../store/types").DokiData} DokiData
  * @typedef {import("../store/types").ImageData} ImageData
  */
+
+const Card = styled(Link)(thumbCard);
+
+const Details = styled("div")(({ theme }) => ({
+    ...theme.typography.body2,
+    color: theme.palette.text.secondary,
+    overflowWrap: "anywhere",
+}));
 
 /**
  * Headshot component for displaying a Doki card.
@@ -18,38 +30,16 @@ export default function Headshot({ doki, headshot, title, onNavigate }) {
     const cardTitle = title || doki.name;
 
     return (
-        <Link to={`/view/${doki.doki_id}`} className="doki-card glass-panel" onClick={onNavigate}>
-            <div className="doki-card-image-container">
-                {headshot ? (
-                    <>
-                        <img
-                            src={headshot.urlWebp}
-                            alt={cardTitle}
-                            className="doki-card-image"
-                            loading="lazy"
-                            onError={(e) => {
-                                e.target.style.display = "none";
-                                e.target.nextSibling.style.display = "none"; // hide video indicator too on error
-                                e.target.parentElement.querySelector(".doki-card-placeholder").style.display = "flex";
-                            }}
-                        />
-                        {headshot.image_ext === ".mp4" && <div className="video-indicator"></div>}
-                        <div className="doki-card-placeholder" style={{ display: "none" }}>
-                            <span className="placeholder-text">{cardTitle.charAt(0)}</span>
-                        </div>
-                    </>
-                ) : (
-                    <div className="doki-card-placeholder">
-                        <span className="placeholder-text">{cardTitle.charAt(0)}</span>
-                    </div>
-                )}
-            </div>
-            <div className="doki-card-content">
-                <h3 className="doki-name">{cardTitle}</h3>
-                {doki.artists && <p className="doki-meta">Artist: {doki.artists}</p>}
-                {doki.debut_date && <p className="doki-meta">Debut: {doki.debut_date}</p>}
-                {doki.group && <p className="doki-meta">Group: {doki.group}</p>}
-            </div>
-        </Link>
+        <Card to={`/view/${doki.doki_id}`} onClick={onNavigate}>
+            <Thumb src={headshot?.urlWebp} alt={cardTitle} isVideo={headshot?.image_ext === ".mp4"} square />
+            <Typography component="h3" sx={{ mt: 1, fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere" }}>
+                {cardTitle}
+            </Typography>
+            <Details>
+                {doki.artists && <div>Artist: {doki.artists}</div>}
+                {doki.debut_date && <div>Debut: {doki.debut_date}</div>}
+                {doki.group && <div>Group: {doki.group}</div>}
+            </Details>
+        </Card>
     );
 }

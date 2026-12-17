@@ -2,6 +2,7 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import EditDoki from "./EditDoki";
+import { fetchPublicConfig, submitSuggestion } from "../utils/contentApi";
 
 vi.mock("../utils/contentApi", () => ({
     fetchPublicConfig: vi.fn(() =>
@@ -101,8 +102,7 @@ describe("EditDoki", () => {
         renderAt("/edit/doki-1");
         await waitFor(() => expect(screen.getByText(/Suggest a Change/i)).toBeInTheDocument());
 
-        const deleteTab = screen.getByRole("tab", { name: /Delete/i });
-        fireEvent.click(deleteTab);
+        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
         expect(screen.getByLabelText(/Reason/i)).toBeInTheDocument();
         expect(screen.getByRole("button", { name: /Request Deletion/i })).toBeDisabled();
@@ -128,20 +128,55 @@ describe("EditDoki", () => {
         expect(screen.getByRole("button", { name: /Submit Edit/i })).toBeDisabled();
     });
 
-    it("enables submit after marking an existing image for deletion", async () => {
+    it("counts marking an existing image for deletion as a change, and can undo it", async () => {
         renderAt("/edit/doki-1");
         await waitFor(() => expect(screen.getByText(/Suggest a Change/i)).toBeInTheDocument());
 
-        const submit = screen.getByRole("button", { name: /Submit Edit/i });
-        expect(submit).toBeDisabled();
+        const reset = screen.getByRole("button", { name: "Reset Changes" });
+        expect(reset).toBeDisabled();
 
-        const deleteBtn = screen.getByRole("button", { name: /Mark Main Headshot for deletion/i });
-        fireEvent.click(deleteBtn);
-
+        fireEvent.click(screen.getByRole("button", { name: /Mark Main Headshot for deletion/i }));
         expect(screen.getByText(/Will request deletion/i)).toBeInTheDocument();
-        // Note: submit also requires a turnstile token; the widget is mocked so we
-        // just confirm the form recognizes the change by checking the "no changes"
-        // info banner is gone.
-        expect(screen.queryByText(/Make a change above/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Type for Main Headshot/i)).not.toBeInTheDocument();
+        expect(reset).toBeEnabled();
+
+        fireEvent.click(screen.getByRole("button", { name: /Undo deletion of Main Headshot/i }));
+        expect(screen.queryByText(/Will request deletion/i)).not.toBeInTheDocument();
+        expect(screen.getByLabelText(/Type for Main Headshot/i)).toHaveValue("Headshot");
+        expect(reset).toBeDisabled();
+    });
+
+    it("sends only the fields and images that changed", async () => {
+        // Without Turnstile the form can be submitted right away.
+        fetchPublicConfig.mockResolvedValueOnce({
+            turnstile_enabled: false,
+            max_image_bytes: 26214400,
+            supported_formats: ["png"],
+        });
+        submitSuggestion.mockResolvedValueOnce({ id: "sug_edit1" });
+        renderAt("/edit/doki-1");
+        await screen.findByText(/Suggest a Change/i);
+
+        fireEvent.change(screen.getByLabelText("Group"), { target: { value: "" } });
+        fireEvent.change(screen.getByLabelText("Type for Ref 1"), { target: { value: "Asset" } });
+        fireEvent.change(screen.getByLabelText("Source for Ref 1"), { target: { value: "@artist" } });
+        fireEvent.click(screen.getByRole("button", { name: /Mark Main Headshot for deletion/i }));
+        fireEvent.click(screen.getByRole("button", { name: "Submit Edit" }));
+        fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+        expect(await screen.findByText("sug_edit1")).toBeInTheDocument();
+        expect(submitSuggestion).toHaveBeenCalledWith(
+            expect.objectContaining({
+                kind: "edit",
+                payload: {
+                    target_id: "doki-1",
+                    changes: { group: "" },
+                    notes: "",
+                    edited_images: [{ image_id: "img-ref", image_type: "Asset", source: "@artist" }],
+                    deleted_images: ["img-headshot"],
+                },
+                summary: "Update the group, image details, image removals on 'Test Doki'",
+            }),
+        );
     });
 });

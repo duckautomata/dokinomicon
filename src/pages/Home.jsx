@@ -1,9 +1,13 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Typography from "@mui/material/Typography";
 import Headshot from "../components/Headshot";
+import SearchInput from "../components/SearchInput";
+import SelectInput from "../components/SelectInput";
 import { useAppStore } from "../store/store";
 import { site } from "../site";
-import "./Home.css";
 
 /**
  * @typedef {import("../store/types").DokiData} DokiData
@@ -118,99 +122,96 @@ export default function Home({ data }) {
         return [...filteredData].sort(comparator);
     }, [filteredData, sortBy, randomSeed]);
 
+    const isFiltered = filterGroup !== "All" || sortBy !== "default";
+
     // The csv files loaded but have no rows yet (e.g. a brand-new site). Filters have nothing to work on.
     if (data.length === 0) {
         return (
-            <div className="home-container">
-                <div className="home-empty glass-panel">
-                    <h2 className="home-empty-title">No {site.nounPlural} yet</h2>
-                    <p className="home-empty-text">
-                        {site.title} doesn&apos;t have any {site.nounPlural} yet. Know one of {site.name}&apos;s
-                        characters that belongs here?
-                    </p>
-                    <Link to="/add" className="home-empty-action">
-                        Suggest the first {site.noun}
-                    </Link>
-                </div>
-            </div>
+            <Box sx={{ maxWidth: 520, mx: "auto", mt: 4, textAlign: "center" }}>
+                <Typography variant="h4" component="h2" sx={{ mb: 1 }}>
+                    No {site.nounPlural} yet
+                </Typography>
+                <Typography sx={{ color: "text.secondary", mb: 3 }}>
+                    {site.title} doesn&apos;t have any {site.nounPlural} yet. Know one of {site.name}&apos;s characters
+                    that belongs here?
+                </Typography>
+                <Button component={Link} to="/add" variant="contained">
+                    Suggest the first {site.noun}
+                </Button>
+            </Box>
         );
     }
 
     return (
-        <div className="home-container">
-            <header className="home-header">
-                <div className="home-controls">
-                    <div className="home-search-container">
-                        <input
-                            type="text"
-                            className="home-search-input"
-                            placeholder="Search by name or tags..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                        />
-                        {searchQuery && (
-                            <button
-                                className="search-clear-button"
-                                onClick={() => setSearchQuery("")}
-                                aria-label="Clear search"
-                            >
-                                <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                >
-                                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                                </svg>
-                            </button>
-                        )}
-                    </div>
-                    <div className="home-filter-container">
-                        <div className="filter-group">
-                            <label htmlFor="group-filter" className="filter-label">
-                                Group
-                            </label>
-                            <select
-                                id="group-filter"
-                                className="filter-select"
-                                value={filterGroup}
-                                onChange={(e) => setFilterGroup(e.target.value)}
-                            >
-                                {groups.map((group) => (
-                                    <option key={group} value={group}>
-                                        {group}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="filter-group">
-                            <label htmlFor="sort-filter" className="filter-label">
-                                Sort
-                            </label>
-                            <select
-                                id="sort-filter"
-                                className="filter-select"
-                                value={sortBy}
-                                onChange={(e) => setSortBy(e.target.value)}
-                            >
-                                {SORT_OPTIONS.map((option) => (
-                                    <option key={option.value} value={option.value}>
-                                        {option.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    </div>
-                </div>
-            </header>
+        <>
+            <Box
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: {
+                        xs: "repeat(2, minmax(0, 1fr))",
+                        sm: "minmax(0, 1fr) 160px 180px",
+                        md: `minmax(0, 1fr) 160px 180px ${isFiltered ? "auto" : ""}`,
+                    },
+                    gap: 1.5,
+                    mb: 4,
+                }}
+            >
+                <SearchInput
+                    placeholder="Search by name or tags..."
+                    value={searchQuery}
+                    onChange={setSearchQuery}
+                    sx={{ gridColumn: { xs: "1 / -1", sm: "auto" } }}
+                />
+                <SelectInput
+                    id="group-filter"
+                    label="Group"
+                    size="small"
+                    value={filterGroup}
+                    onChange={(e) => setFilterGroup(e.target.value)}
+                >
+                    {groups.map((group) => (
+                        <option key={group} value={group}>
+                            {group}
+                        </option>
+                    ))}
+                </SelectInput>
+                <SelectInput
+                    id="sort-filter"
+                    label="Sort"
+                    size="small"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                >
+                    {SORT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                            {option.label}
+                        </option>
+                    ))}
+                </SelectInput>
+                {isFiltered && (
+                    <Button
+                        onClick={() => {
+                            setFilterGroup("All");
+                            setSortBy("default");
+                        }}
+                        sx={{ gridColumn: { xs: "1 / -1", md: "auto" }, whiteSpace: "nowrap" }}
+                    >
+                        Reset Filters
+                    </Button>
+                )}
+            </Box>
 
-            <div className="doki-grid">
+            <Box
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: {
+                        xs: "repeat(2, minmax(0, 1fr))",
+                        sm: "repeat(auto-fill, minmax(220px, 1fr))",
+                    },
+                    columnGap: { xs: 2, sm: 3 },
+                    rowGap: { xs: 3, sm: 4 },
+                }}
+            >
                 {sortedData.flatMap((doki) => {
                     const headshots = doki.images?.Headshot || [];
 
@@ -231,7 +232,7 @@ export default function Home({ data }) {
                         />
                     ));
                 })}
-            </div>
-        </div>
+            </Box>
+        </>
     );
 }

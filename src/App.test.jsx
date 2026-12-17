@@ -49,17 +49,15 @@ const mockData = [
 ];
 
 describe("App", () => {
-    const { matchMedia, scrollTo } = window;
+    const { scrollTo } = window;
 
     beforeEach(() => {
         vi.clearAllMocks();
-        // jsdom implements neither
-        window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+        // jsdom doesn't implement it
         window.scrollTo = vi.fn();
     });
 
     afterEach(() => {
-        window.matchMedia = matchMedia;
         window.scrollTo = scrollTo;
     });
 
@@ -107,15 +105,15 @@ describe("App", () => {
         expect(screen.queryByRole("link", { name: /Mintonomicon/ })).not.toBeInTheDocument();
 
         fireEvent.click(title);
-        const menu = screen.getByRole("navigation", { name: "Sites" });
-        const [doki, mint, hub] = within(menu).getAllByRole("link");
+        const menu = await screen.findByRole("menu", { name: "Site menu" });
+        const [doki, mint, hub] = within(menu).getAllByRole("menuitem");
 
-        expect(doki).toHaveAccessibleName("Dokinomicon Dokibird");
+        expect(doki).toHaveTextContent("DokinomiconDokibird");
         expect(doki).toHaveAttribute("aria-current", "true");
         expect(doki).toHaveAttribute("href", "/");
         expect(doki.querySelector("img")).toHaveAttribute("src", "/dokinomicon/favicon-32x32.png");
 
-        expect(mint).toHaveAccessibleName("Mintonomicon Mint Fantome");
+        expect(mint).toHaveTextContent("MintonomiconMint Fantome");
         expect(mint).not.toHaveAttribute("aria-current");
         expect(mint).toHaveAttribute("href", "/mintonomicon/");
         expect(mint.querySelector("img")).toHaveAttribute(
@@ -161,13 +159,5 @@ describe("App", () => {
 
         expect(await screen.findByAltText("Alpha Doki")).toBeInTheDocument();
         expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, left: 0, behavior: "instant" });
-    });
-
-    it("follows the system theme", async () => {
-        loadDokiData.mockResolvedValue(mockData);
-        renderApp();
-
-        await screen.findByAltText("Alpha Doki");
-        expect(document.documentElement).toHaveAttribute("data-theme", "dark");
     });
 });

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import Images from "./Images";
 import { useAppStore } from "../store/store";
@@ -41,6 +41,28 @@ describe("Images", () => {
         // Filter dropdown should have unique types + All
         const options = screen.getAllByRole("option");
         expect(options).toHaveLength(3); // All, Asset, Headshot
+    });
+
+    it("opens the clicked image, and keeps the list's order in the viewer", () => {
+        const images = ["A", "B", "C", "D", "E"].map((name) => ({
+            image_id: name,
+            image_name: name,
+            urlWebp: `${name}.webp`,
+            image_ext: ".webp",
+            image_type: "Other",
+        }));
+        render(<Images data={[{ doki_id: "d", name: "Doki", images: { Other: images } }]} />);
+
+        // Two columns, dealt out left to right.
+        expect(screen.getAllByRole("img").map((img) => img.alt)).toEqual(["A", "C", "E", "B", "D"]);
+
+        fireEvent.click(screen.getByRole("button", { name: /^C/ }));
+        const viewer = within(screen.getByRole("dialog"));
+        expect(viewer.getByText("3 / 5")).toBeInTheDocument();
+        expect(viewer.getByRole("heading", { name: "C" })).toBeInTheDocument();
+
+        fireEvent.click(viewer.getByRole("button", { name: "Next Image" }));
+        expect(viewer.getByRole("heading", { name: "D" })).toBeInTheDocument();
     });
 
     it("filters images based on search query", () => {

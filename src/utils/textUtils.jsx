@@ -1,3 +1,5 @@
+import Link from "@mui/material/Link";
+
 // Same URL shape used in two ways: a global+capturing regex to find/split URLs
 // inside larger text, and an anchored variant to test whether an entire
 // trimmed string IS a URL. Built from one source so the rules stay in sync.
@@ -62,18 +64,24 @@ export function renderTextWithLinks(text) {
         if (URL_REGEX_EXACT.test(part)) {
             const href = part.startsWith("www.") ? `https://${part}` : part;
             return (
-                <a
+                <Link
                     key={index}
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-link"
+                    underline="hover"
                     onClick={(e) => e.stopPropagation()} // Prevent triggering parent click handlers
                 >
                     {part}
-                </a>
+                </Link>
             );
         }
         return part;
     });
 }
+
+/**
+ * @param {string} text
+ * @returns {string}
+ */
+export const capitalize = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import Headshot from "./Headshot";
@@ -57,5 +57,20 @@ describe("Headshot", () => {
         expect(screen.getByText("T")).toBeInTheDocument(); // First letter of name
         const img = screen.queryByRole("img");
         expect(img).not.toBeInTheDocument();
+    });
+
+    it("falls back to the placeholder when the image fails to load", () => {
+        render(
+            <MemoryRouter>
+                <Headshot doki={mockDoki} headshot={{ ...mockHeadshot, image_ext: ".mp4" }} />
+            </MemoryRouter>,
+        );
+        expect(screen.getByTestId("video-indicator")).toBeInTheDocument();
+
+        fireEvent.error(screen.getByRole("img"));
+
+        expect(screen.getByText("T")).toBeInTheDocument();
+        expect(screen.queryByRole("img")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("video-indicator")).not.toBeInTheDocument();
     });
 });

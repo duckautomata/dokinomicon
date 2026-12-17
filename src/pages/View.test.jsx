@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import View from "./View";
@@ -71,6 +71,42 @@ describe("View", () => {
         // There should be two images (hero + 1 ref)
         const images = screen.getAllByRole("img");
         expect(images).toHaveLength(2);
+    });
+
+    it("opens the clicked image in the viewer, which moves through all of them", () => {
+        render(
+            <MemoryRouter initialEntries={["/view/test-doki-1"]}>
+                <Routes>
+                    <Route path="/view/:doki_id" element={<View data={mockData} />} />
+                </Routes>
+            </MemoryRouter>,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Test Doki One Reference 1" }));
+
+        const viewer = screen.getByRole("dialog", { name: "Ref 1" });
+        expect(within(viewer).getByText("2 / 2")).toBeInTheDocument();
+
+        fireEvent.click(within(viewer).getByRole("button", { name: "Previous Image" }));
+        expect(screen.getByRole("dialog", { name: "Headshot 1" })).toBeInTheDocument();
+    });
+
+    it("leaves out the details a doki doesn't have", () => {
+        const { name, doki_id, description } = mockData[0];
+        render(
+            <MemoryRouter initialEntries={["/view/test-doki-1"]}>
+                <Routes>
+                    <Route
+                        path="/view/:doki_id"
+                        element={<View data={[{ doki_id, name, description, tags: [], group: "Main", images: {} }]} />}
+                    />
+                </Routes>
+            </MemoryRouter>,
+        );
+
+        expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual(["Group"]);
+        expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Suggest Edit" })).toHaveAttribute("href", "/edit/test-doki-1");
     });
 
     it("shows the debut stream url itself as the link text", () => {

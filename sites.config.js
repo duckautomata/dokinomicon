@@ -1,7 +1,7 @@
 // Every site is built from the same code and served at /<slug>/.
 // `slug` is permanent once published: it is the URL path, the CDN/R2 prefix the
 // data is read from, the `site` sent with suggestions, and the duck-site card id.
-// `id` is the short key used for VITE_SITE, public/<id>/ and data-site.
+// `id` is the short key used for VITE_SITE, public/<id>/ and the theme colors.
 //
 // Read by vite.config.js, src/worker.js, scripts/sites.mjs and src/site.js,
 // so keep it plain JS with no imports.

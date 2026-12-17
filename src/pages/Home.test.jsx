@@ -131,6 +131,20 @@ describe("Home", () => {
         expect(screen.getByText("Beta Doki")).toBeInTheDocument();
     });
 
+    it("offers to reset the group and sort only when one of them is changed", () => {
+        const { unmount } = renderHome(mockData);
+        expect(screen.queryByRole("button", { name: "Reset Filters" })).not.toBeInTheDocument();
+        unmount();
+
+        mockStore.homeSortBy = "name-asc";
+        renderHome(mockData);
+
+        fireEvent.click(screen.getByRole("button", { name: "Reset Filters" }));
+        expect(mockStore.homeSetFilterGroup).toHaveBeenCalledWith("All");
+        expect(mockStore.homeSetSortBy).toHaveBeenCalledWith("default");
+        expect(mockStore.homeSetSearchText).not.toHaveBeenCalled();
+    });
+
     it("renders the sort dropdown defaulted to the csv order", () => {
         renderHome(sortData);
 
