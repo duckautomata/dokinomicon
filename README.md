@@ -73,7 +73,6 @@ Each site's icons and preview image live in `public/<id>/` (`public/doki/`, `pub
 - `android-chrome-192x192.png`
 - `android-chrome-512x512.png`
 - `site_preview.png` (1200x630, used for link previews)
-- `site.webmanifest`
 
 `npm run build` warns about any that are missing.
 
