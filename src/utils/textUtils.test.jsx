@@ -64,7 +64,6 @@ describe("textUtils", () => {
             links.forEach((link) => {
                 expect(link).toHaveAttribute("target", "_blank");
                 expect(link).toHaveAttribute("rel", "noopener noreferrer");
-                expect(link).toHaveClass("text-link");
 
                 // Ensure www. links are prefixed with https://
                 const href = link.getAttribute("href");

@@ -61,14 +61,36 @@ describe("ImageModal", () => {
         expect(mockOnClose).toHaveBeenCalled();
     });
 
-    it("calls onClose when clicking overlay", () => {
+    it("calls onClose when clicking around the image, but not on it or its details", () => {
         render(<ImageModal images={mockImages} selectedIndex={0} onClose={mockOnClose} onNavigate={mockOnNavigate} />);
 
-        // finding parent div
-        const overlay = document.querySelector(".modal-overlay");
-        fireEvent.click(overlay);
+        fireEvent.click(screen.getByRole("img"));
+        fireEvent.click(screen.getByRole("heading", { name: "Image 1" }));
+        expect(mockOnClose).not.toHaveBeenCalled();
 
+        fireEvent.click(screen.getByTestId("image-area"));
         expect(mockOnClose).toHaveBeenCalled();
+    });
+
+    it("moves with the arrow keys, stopping at either end, and closes with Escape", () => {
+        render(<ImageModal images={mockImages} selectedIndex={0} onClose={mockOnClose} onNavigate={mockOnNavigate} />);
+
+        fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+        expect(mockOnNavigate).not.toHaveBeenCalled();
+
+        fireEvent.keyDown(document.body, { key: "ArrowRight" });
+        expect(mockOnNavigate).toHaveBeenCalledWith(1);
+
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        expect(mockOnClose).toHaveBeenCalled();
+    });
+
+    it("says so when the browser can't copy images", async () => {
+        render(<ImageModal images={mockImages} selectedIndex={0} onClose={mockOnClose} onNavigate={mockOnNavigate} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Copy Image" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Copying images is not supported in your browser.");
     });
 
     it("renders the source as a link when it is a URL", () => {
@@ -82,34 +104,11 @@ describe("ImageModal", () => {
         ];
         render(<ImageModal images={images} selectedIndex={0} onClose={mockOnClose} onNavigate={mockOnNavigate} />);
 
-        const link = screen.getByRole("link", { name: /Source/i });
+        // The URL itself is the link text, so it reads as a link
+        const link = screen.getByRole("link", { name: "twitter.com/artist/status/123" });
         expect(link).toHaveAttribute("href", "https://twitter.com/artist/status/123");
         expect(link).toHaveAttribute("target", "_blank");
-        // The URL itself is the link text, so it reads as a link
-        expect(link).toHaveTextContent("twitter.com/artist/status/123");
-        // No "Source: ..." plain text version when it's a link
-        expect(screen.queryByText(/^Source:/)).not.toBeInTheDocument();
-    });
-
-    it("keeps the full source url in the title, where the cropped text can't show it", () => {
-        const source = "https://twitter.com/a_very_long_artist_handle/status/1234567890123456789";
-        const images = [
-            {
-                image_name: "With long URL source",
-                urlWebp: "x.webp",
-                image_ext: ".webp",
-                source,
-            },
-        ];
-        render(<ImageModal images={images} selectedIndex={0} onClose={mockOnClose} onNavigate={mockOnNavigate} />);
-
-        const link = screen.getByRole("link", { name: /Source/i });
-        expect(link).toHaveAttribute("href", source);
-        expect(link).toHaveAttribute("title", source);
-        // Visible text is the url without its scheme; CSS crops it to fit
-        expect(link.querySelector(".source-link-url")).toHaveTextContent(
-            "twitter.com/a_very_long_artist_handle/status/1234567890123456789",
-        );
+        expect(screen.getByText("Source").nextSibling).toContainElement(link);
     });
 
     it("renders the source as plain text when it is not a URL", () => {
@@ -123,8 +122,7 @@ describe("ImageModal", () => {
         ];
         render(<ImageModal images={images} selectedIndex={0} onClose={mockOnClose} onNavigate={mockOnNavigate} />);
 
-        // Shown as a text badge, not a link
-        expect(screen.queryByRole("link", { name: /Source/i })).not.toBeInTheDocument();
-        expect(screen.getByText(/Source: @artist_handle/)).toBeInTheDocument();
+        expect(screen.queryByRole("link")).not.toBeInTheDocument();
+        expect(screen.getByText("Source").nextSibling).toHaveTextContent("@artist_handle");
     });
 });

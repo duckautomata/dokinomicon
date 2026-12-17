@@ -15,7 +15,7 @@ import { DEFAULT_SITE, resolveSite, sites } from "../sites.config.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const viteBin = path.join(root, "node_modules", "vite", "bin", "vite.js");
 
-// Files index.html and site.webmanifest expect in public/<id>/.
+// Files index.html expect in public/<id>/.
 const PUBLIC_FILES = [
     "favicon.ico",
     "favicon-16x16.png",
@@ -24,7 +24,6 @@ const PUBLIC_FILES = [
     "android-chrome-192x192.png",
     "android-chrome-512x512.png",
     "site_preview.png",
-    "site.webmanifest",
 ];
 
 const fail = (message) => {

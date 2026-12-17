@@ -1,11 +1,23 @@
 import { useState, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import MuiLink from "@mui/material/Link";
+import Typography from "@mui/material/Typography";
+import { styled } from "@mui/material/styles";
+import ArrowBack from "@mui/icons-material/ArrowBack";
+import EditOutlined from "@mui/icons-material/EditOutlined";
+import DetailsTable from "../components/DetailsTable";
 import ImageModal from "../components/ImageModal";
+import Page from "../components/Page";
+import Thumb from "../components/Thumb";
+import { thumbButton } from "../theme";
+import VideoIndicator from "../components/VideoIndicator";
 import { renderTextWithLinks, formatUrlForDisplay, toHref } from "../utils/textUtils";
 import { useAppStore } from "../store/store";
 import { site } from "../site";
 import notFoundImage from "../assets/404.png";
-import "./View.css";
 
 /**
  * @typedef {import("../store/types").DokiData} DokiData
@@ -16,6 +28,8 @@ import "./View.css";
 // anywhere else - an x.com post announcing the debut, say - is credited as a
 // source instead, since it isn't a stream to watch.
 const STREAM_HOSTS = ["youtube.com", "youtu.be", "youtube-nocookie.com", "twitch.tv"];
+
+const ImageButton = styled("button")(thumbButton, { marginBottom: 16, breakInside: "avoid" });
 
 /**
  * Label for the debut_stream link: "Debut Stream" for a stream host,
@@ -83,13 +97,11 @@ export default function View({ data }) {
 
     if (!doki)
         return (
-            <div className="view-not-found">
-                <img src={notFoundImage} alt="Not found" className="not-found-image" />
-                <h2>{site.noun} not found</h2>
-                <Link to="/" className="back-link">
+            <Page image={notFoundImage} title={`${site.noun} not found`}>
+                <Button component={Link} to="/" variant="contained" sx={{ mt: 1 }}>
                     Return Home
-                </Link>
-            </div>
+                </Button>
+            </Page>
         );
 
     const headshots = doki.images?.Headshot || [];
@@ -111,108 +123,141 @@ export default function View({ data }) {
         if (!imageList || imageList.length === 0) return null;
 
         return (
-            <div className="view-section gallery-section" key={title}>
-                <h2 className="section-title">{title}</h2>
-                <div className="gallery-grid">
+            <Box component="section" key={title} sx={{ mt: 6 }}>
+                <Typography variant="h5" component="h2" sx={{ mb: 2 }}>
+                    {title}
+                </Typography>
+                {/* Columns, so images of any shape fit together uncropped. */}
+                <Box sx={{ columns: { xs: 2, sm: "220px" }, columnGap: 2 }}>
                     {imageList.map((img, idx) => (
-                        <div
-                            key={idx}
-                            className="gallery-item glass-panel"
-                            onClick={() => handleImageClick(img)}
-                            style={{ position: "relative" }}
-                        >
-                            <img
+                        <ImageButton key={`${img.image_id}-${idx}`} type="button" onClick={() => handleImageClick(img)}>
+                            <Thumb
                                 src={img.urlWebp}
                                 alt={`${doki.name} ${title} ${idx + 1}`}
-                                className="gallery-image"
-                                loading="lazy"
+                                isVideo={img.image_ext === ".mp4"}
                             />
-                            {img.image_ext === ".mp4" && <div className="video-indicator"></div>}
-                        </div>
+                        </ImageButton>
                     ))}
-                </div>
-            </div>
+                </Box>
+            </Box>
         );
     };
 
     return (
-        <div className="view-container">
-            <Link to="/" className="back-link" onClick={restoreHomeScroll}>
-                <span className="back-arrow">←</span> Back to Gallery
-            </Link>
+        <Box sx={{ maxWidth: 1080, mx: "auto" }}>
+            <Button
+                component={Link}
+                to="/"
+                onClick={restoreHomeScroll}
+                size="small"
+                startIcon={<ArrowBack />}
+                sx={{ mb: 2, ml: -0.5, color: "text.secondary" }}
+            >
+                Back to Gallery
+            </Button>
 
-            <div className="view-hero glass-panel">
-                {mainImage && (
-                    <div
-                        className="hero-image-wrapper"
-                        style={{ cursor: "zoom-in", position: "relative" }}
-                        onClick={() => handleImageClick(mainImage)}
-                    >
-                        <img src={mainImage.urlWebp} alt={doki.name} className="hero-image" />
-                        {mainImage.image_ext === ".mp4" && <div className="video-indicator"></div>}
-                        <div className="hero-image-overlay"></div>
-                    </div>
-                )}
-                <div className="hero-content">
-                    <h1 className="hero-title">{doki.name}</h1>
+            <Box
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) 380px" },
+                    columnGap: 7,
+                    rowGap: 5,
+                    alignItems: "start",
+                }}
+            >
+                <Box sx={{ textAlign: "center" }}>
+                    {mainImage && (
+                        <Box
+                            component="button"
+                            type="button"
+                            onClick={() => handleImageClick(mainImage)}
+                            sx={{
+                                position: "relative",
+                                display: "block",
+                                maxWidth: 512,
+                                mx: "auto",
+                                mb: 2.5,
+                                p: 0,
+                                border: 0,
+                                background: "none",
+                                cursor: "zoom-in",
+                                borderRadius: 1,
+                                "&:focus-visible": { outline: 2, outlineColor: "primary.main", outlineOffset: 2 },
+                            }}
+                        >
+                            <Box
+                                component="img"
+                                src={mainImage.urlWebp}
+                                alt={doki.name}
+                                sx={{ display: "block", maxWidth: "100%", maxHeight: 512, borderRadius: 1 }}
+                            />
+                            {mainImage.image_ext === ".mp4" && <VideoIndicator />}
+                        </Box>
+                    )}
+                    <Typography variant="h3" component="h1" sx={{ overflowWrap: "anywhere" }}>
+                        {doki.name}
+                    </Typography>
                     {doki.artists && (
-                        <p className="hero-artist">
-                            Created by <span>{renderTextWithLinks(doki.artists)}</span>
-                        </p>
+                        <Typography sx={{ color: "text.secondary", mt: 0.5 }}>
+                            Created by{" "}
+                            <Box component="span" sx={{ color: "text.primary", fontWeight: 500 }}>
+                                {renderTextWithLinks(doki.artists)}
+                            </Box>
+                        </Typography>
                     )}
-
-                    <div className="hero-meta">
-                        {doki.debut_date && (
-                            <div className="meta-item">
-                                <span className="meta-label">Debut Date</span>
-                                <span className="meta-value">{doki.debut_date}</span>
-                            </div>
-                        )}
-                        {doki.debut_stream && (
-                            <div className="meta-item">
-                                <span className="meta-label">{debutStreamLabel(doki.debut_stream)}</span>
-                                <a
-                                    href={toHref(doki.debut_stream)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="meta-value meta-link"
-                                    title={doki.debut_stream}
-                                >
-                                    {formatUrlForDisplay(doki.debut_stream)}
-                                </a>
-                            </div>
-                        )}
-                        {doki.group && (
-                            <div className="meta-item">
-                                <span className="meta-label">Group</span>
-                                <span className="meta-value">{doki.group}</span>
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="hero-description">
-                        {doki.description.split("\n").map((paragraph, idx) => (
-                            <p key={idx}>{renderTextWithLinks(paragraph)}</p>
-                        ))}
-                    </div>
-
-                    {doki.tags && doki.tags.length > 0 && (
-                        <div className="hero-tags">
-                            {doki.tags.map((tag) => (
-                                <span key={tag} className="tag-pill">
-                                    {tag}
-                                </span>
+                    {doki.description && (
+                        <Box sx={{ maxWidth: 560, mx: "auto", mt: 2 }}>
+                            {doki.description.split("\n").map((paragraph, idx) => (
+                                <Typography key={idx} sx={{ mb: 1, overflowWrap: "anywhere" }}>
+                                    {renderTextWithLinks(paragraph)}
+                                </Typography>
                             ))}
-                        </div>
+                        </Box>
                     )}
-                </div>
-            </div>
+                </Box>
 
-            <div className="view-actions">
-                <Link to={`/edit/${doki.doki_id}`} className="edit-doki-btn">
-                    <span>✎ Suggest Edit</span>
-                </Link>
-            </div>
+                <section aria-labelledby="doki-details">
+                    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+                        <Typography id="doki-details" variant="h6" component="h2">
+                            Details
+                        </Typography>
+                        <Button component={Link} to={`/edit/${doki.doki_id}`} size="small" startIcon={<EditOutlined />}>
+                            Suggest Edit
+                        </Button>
+                    </Box>
+
+                    <DetailsTable
+                        rows={[
+                            ["Debut Date", doki.debut_date],
+                            [
+                                debutStreamLabel(doki.debut_stream),
+                                doki.debut_stream && (
+                                    <MuiLink
+                                        href={toHref(doki.debut_stream)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        underline="hover"
+                                        title={doki.debut_stream}
+                                    >
+                                        {formatUrlForDisplay(doki.debut_stream)}
+                                    </MuiLink>
+                                ),
+                            ],
+                            ["Group", doki.group],
+                            [
+                                "Tags",
+                                doki.tags?.length > 0 && (
+                                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+                                        {doki.tags.map((tag) => (
+                                            <Chip key={tag} label={tag} size="small" />
+                                        ))}
+                                    </Box>
+                                ),
+                            ],
+                        ]}
+                    />
+                </section>
+            </Box>
 
             {renderImageGroup("Reference", doki.images?.Reference)}
             {renderImageGroup("Screenshot", doki.images?.Screenshot)}
@@ -228,6 +273,6 @@ export default function View({ data }) {
                     onNavigate={setSelectedImageIndex}
                 />
             )}
-        </div>
+        </Box>
     );
 }

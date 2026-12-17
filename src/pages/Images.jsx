@@ -1,11 +1,30 @@
 import { useState, useMemo } from "react";
+import Box from "@mui/material/Box";
+import Typography from "@mui/material/Typography";
+import { styled } from "@mui/material/styles";
 import ImageModal from "../components/ImageModal";
+import Masonry from "../components/Masonry";
+import SearchInput from "../components/SearchInput";
+import SelectInput from "../components/SelectInput";
+import Thumb from "../components/Thumb";
+import { thumbCard } from "../theme";
 import { useAppStore } from "../store/store";
 import { site } from "../site";
-import "./Images.css";
+
 /**
  * @typedef {import("../store/types").DokiData} DokiData
  */
+
+// Plain styled elements, since this page can show over 500 of them.
+const Card = styled("button")(thumbCard);
+
+const Name = styled("div")({ marginTop: 8, fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere" });
+
+const Details = styled("div")(({ theme }) => ({
+    ...theme.typography.body2,
+    color: theme.palette.text.secondary,
+    overflowWrap: "anywhere",
+}));
 
 /**
  * @param {Object} props
@@ -62,97 +81,63 @@ export default function Images({ data }) {
     }, [allImages, filterType, searchQuery]);
 
     return (
-        <div className="images-container">
-            <header className="images-header">
-                <div className="images-controls">
-                    <div className="images-search-container">
-                        <input
-                            type="text"
-                            className="images-search-input"
-                            placeholder="Search by image, character, or type..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                        />
-                        {searchQuery && (
-                            <button
-                                className="search-clear-button"
-                                onClick={() => setSearchQuery("")}
-                                aria-label="Clear search"
-                            >
-                                <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                >
-                                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                                </svg>
-                            </button>
-                        )}
-                    </div>
-                    <div className="images-filter-container">
-                        <div className="filter-group">
-                            <label htmlFor="type-filter" className="filter-label">
-                                Type
-                            </label>
-                            <select
-                                id="type-filter"
-                                className="filter-select"
-                                value={filterType}
-                                onChange={(e) => setFilterType(e.target.value)}
-                            >
-                                {imageTypes.map((type) => (
-                                    <option key={type} value={type}>
-                                        {type}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    </div>
-                </div>
-            </header>
+        <>
+            <Box
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 1fr) 180px" },
+                    gap: 1.5,
+                    mb: 4,
+                }}
+            >
+                <SearchInput
+                    placeholder="Search by image, character, or type..."
+                    value={searchQuery}
+                    onChange={setSearchQuery}
+                />
+                <SelectInput
+                    id="type-filter"
+                    label="Type"
+                    size="small"
+                    value={filterType}
+                    onChange={(e) => setFilterType(e.target.value)}
+                >
+                    {imageTypes.map((type) => (
+                        <option key={type} value={type}>
+                            {type}
+                        </option>
+                    ))}
+                </SelectInput>
+            </Box>
 
-            <div className="images-grid">
+            <Masonry>
                 {filteredImages.map((img, idx) => (
-                    <div
+                    <Card
                         key={`${img.doki_id}-${img.image_id}-${idx}`}
-                        className="image-card glass-panel"
+                        type="button"
                         onClick={() => setSelectedImageIndex(idx)}
                     >
-                        <div className="image-card-img-container">
-                            <img
-                                src={img.urlWebp}
-                                alt={img.image_name || img.doki_name}
-                                className="image-card-img"
-                                loading="lazy"
-                            />
-                            {img.image_ext === ".mp4" && <div className="video-indicator"></div>}
-                            {/* <div className="image-card-type-badge">{img.image_type}</div> */}
-                        </div>
-                        <div className="image-card-content">
-                            <h3 className="image-title">{img.image_name || "Untitled"}</h3>
-                            <p className="image-doki-name">{img.doki_name}</p>
-                            <p className="image-doki-name">{img.image_type}</p>
-                        </div>
-                    </div>
+                        <Thumb
+                            src={img.urlWebp}
+                            alt={img.image_name || img.doki_name}
+                            isVideo={img.image_ext === ".mp4"}
+                        />
+                        <Name>{img.image_name || "Untitled"}</Name>
+                        <Details>
+                            <div>{img.doki_name}</div>
+                            <div>{img.image_type}</div>
+                        </Details>
+                    </Card>
                 ))}
-            </div>
+            </Masonry>
 
             {filteredImages.length === 0 && (
-                <div className="images-empty-state">
+                <Typography sx={{ py: 6, textAlign: "center", color: "text.secondary" }}>
                     {/* No images at all (e.g. a brand-new site) is not a search that matched nothing. */}
-                    <p>
-                        {allImages.length === 0
-                            ? `${site.title} doesn't have any images yet.`
-                            : "No images found matching your search."}
-                    </p>
-                </div>
+                    {allImages.length === 0
+                        ? `${site.title} doesn't have any images yet.`
+                        : "No images found matching your search."}
+                </Typography>
             )}
 
             {selectedImageIndex !== null && (
@@ -163,6 +148,6 @@ export default function Images({ data }) {
                     onNavigate={setSelectedImageIndex}
                 />
             )}
-        </div>
+        </>
     );
 }

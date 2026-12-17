@@ -81,7 +81,7 @@ describe("Suggestion", () => {
 
         // Cancel closes the modal without sending.
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-        expect(screen.queryByText("Submit suggestion?")).not.toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByText("Submit suggestion?")).not.toBeInTheDocument());
         expect(submitSuggestion).not.toHaveBeenCalled();
 
         // Submit + Confirm sends exactly once and saves the returned id.

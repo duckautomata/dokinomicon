@@ -1,14 +1,50 @@
-import { useEffect, useState, useCallback } from "react";
-import "./ImageModal.css";
+import { useEffect, useId, useState } from "react";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Dialog from "@mui/material/Dialog";
+import IconButton from "@mui/material/IconButton";
+import Link from "@mui/material/Link";
+import Snackbar from "@mui/material/Snackbar";
+import Typography from "@mui/material/Typography";
+import { styled } from "@mui/material/styles";
+import ChevronLeft from "@mui/icons-material/ChevronLeft";
+import ChevronRight from "@mui/icons-material/ChevronRight";
+import Close from "@mui/icons-material/Close";
+import ActionButton from "./ActionButton";
+import DetailsTable from "./DetailsTable";
+import { checkerboard } from "../theme";
 import { LOG_ERROR } from "../utils/debug";
+import { canCopyImages, copyImage, downloadFile } from "../utils/fileActions";
 import { isUrl, formatUrlForDisplay, toHref } from "../utils/textUtils";
 
 /**
  * @typedef {import("../store/types").ImageData} ImageData
  */
 
+/** A button that stays readable on top of any image. */
+const FloatingButton = styled(IconButton)(({ theme }) => ({
+    position: "absolute",
+    zIndex: 1,
+    border: `1px solid ${theme.palette.divider}`,
+    "&, &:hover": { backgroundColor: theme.palette.background.paper },
+    "&:hover": { borderColor: theme.palette.primary.main },
+}));
+
+/** The button to the image on either side of the one that's open. */
+function NavButton({ side, label, onClick, children }) {
+    return (
+        <FloatingButton
+            onClick={onClick}
+            aria-label={label}
+            sx={{ top: "50%", [side]: 12, transform: "translateY(-50%)" }}
+        >
+            {children}
+        </FloatingButton>
+    );
+}
+
 /**
- * ImageModal component for viewing images in a modal gallery.
+ * Shows one image of a list at full size, with its details beside it. The arrow keys move through the list.
  *
  * @param {Object} props
  * @param {ImageData[]} props.images
@@ -17,20 +53,18 @@ import { isUrl, formatUrlForDisplay, toHref } from "../utils/textUtils";
  * @param {function(number): void} props.onNavigate
  */
 export default function ImageModal({ images, selectedIndex, onClose, onNavigate }) {
-    const [copiedLink, setCopiedLink] = useState(false);
-    const [copiedImage, setCopiedImage] = useState(false);
-    const [errorMsg, setErrorMsg] = useState("");
+    const [error, setError] = useState({ open: false, message: "" });
     const [lastSelectedIndex, setLastSelectedIndex] = useState(selectedIndex);
     const [fileSize, setFileSize] = useState(null);
     const [dimensions, setDimensions] = useState(null);
+
+    const titleId = useId();
 
     const image = images[selectedIndex];
 
     if (selectedIndex !== lastSelectedIndex) {
         setLastSelectedIndex(selectedIndex);
-        setCopiedLink(false);
-        setCopiedImage(false);
-        setErrorMsg("");
+        setError((previous) => ({ ...previous, open: false }));
         setFileSize(null);
         setDimensions(null);
     }
@@ -67,116 +101,51 @@ export default function ImageModal({ images, selectedIndex, onClose, onNavigate 
         };
     }, [image]);
 
-    const handleBackgroundClick = (e) => {
-        if (
-            e.target.classList.contains("modal-overlay") ||
-            e.target.classList.contains("modal-content") ||
-            e.target.classList.contains("modal-image-container")
-        ) {
-            onClose();
-        }
-    };
-
-    const handleKeyDown = useCallback(
-        (e) => {
-            if (e.key === "Escape") {
-                onClose();
-            } else if (e.key === "ArrowRight") {
-                if (selectedIndex < images.length - 1) onNavigate(selectedIndex + 1);
-            } else if (e.key === "ArrowLeft") {
-                if (selectedIndex > 0) onNavigate(selectedIndex - 1);
-            }
-        },
-        [selectedIndex, images.length, onClose, onNavigate],
-    );
-
+    // On the document, because focus leaves the dialog when the button that had it goes away at either end.
     useEffect(() => {
-        document.addEventListener("keydown", handleKeyDown);
-        // Prevent scrolling on body when modal is open
-        document.body.style.overflow = "hidden";
-
-        return () => {
-            document.removeEventListener("keydown", handleKeyDown);
-            document.body.style.overflow = "";
+        const handleKeyDown = (e) => {
+            if (e.key === "ArrowRight" && selectedIndex < images.length - 1) onNavigate(selectedIndex + 1);
+            if (e.key === "ArrowLeft" && selectedIndex > 0) onNavigate(selectedIndex - 1);
         };
-    }, [handleKeyDown]);
+        document.addEventListener("keydown", handleKeyDown);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [selectedIndex, images.length, onNavigate]);
 
     if (!image) return null;
 
+    const isVideo = image.image_ext === ".mp4";
+    const closeError = () => setError((previous) => ({ ...previous, open: false }));
+
+    // Each of these resolves to whether it worked, for ActionButton.
     const handleCopyLink = async () => {
         try {
-            const copyUrl = image.image_ext === ".mp4" ? image.urlOrig : image.urlWebp;
-            await navigator.clipboard.writeText(copyUrl);
-            setCopiedLink(true);
-            setTimeout(() => setCopiedLink(false), 2000);
+            await navigator.clipboard.writeText(isVideo ? image.urlOrig : image.urlWebp);
+            return true;
         } catch (err) {
             LOG_ERROR("Failed to copy link:", err);
+            setError({ open: true, message: "Couldn't copy the link." });
+            return false;
         }
     };
 
     const handleCopyImage = async () => {
+        if (!canCopyImages()) {
+            setError({ open: true, message: "Copying images is not supported in your browser." });
+            return false;
+        }
         try {
-            if (!navigator.clipboard || !window.ClipboardItem) {
-                setErrorMsg("Copying images is not supported in your browser.");
-                setTimeout(() => setErrorMsg(""), 3000);
-                return;
-            }
-
-            const response = await fetch(image.urlOrig);
-            const blob = await response.blob();
-
-            let clipboardBlob = blob;
-
-            // The Clipboard API mainly supports image/png.
-            // Convert non-PNG images to PNG using a canvas.
-            if (blob.type !== "image/png") {
-                clipboardBlob = await new Promise((resolve, reject) => {
-                    const img = new Image();
-                    img.onload = () => {
-                        URL.revokeObjectURL(img.src);
-                        const canvas = document.createElement("canvas");
-                        canvas.width = img.naturalWidth;
-                        canvas.height = img.naturalHeight;
-                        const ctx = canvas.getContext("2d");
-                        ctx.drawImage(img, 0, 0);
-                        canvas.toBlob((b) => {
-                            if (b) {
-                                resolve(b);
-                            } else {
-                                reject(new Error("Canvas toBlob failed"));
-                            }
-                        }, "image/png");
-                    };
-                    img.onerror = () => {
-                        URL.revokeObjectURL(img.src);
-                        reject(new Error("Image failed to load for conversion"));
-                    };
-                    img.src = URL.createObjectURL(blob);
-                });
-            }
-
-            const item = new ClipboardItem({ [clipboardBlob.type]: clipboardBlob });
-            await navigator.clipboard.write([item]);
-            setCopiedImage(true);
-            setTimeout(() => setCopiedImage(false), 2000);
+            await copyImage(image.urlOrig);
+            return true;
         } catch (err) {
             LOG_ERROR("Failed to copy image:", err);
-            setErrorMsg(
-                "Failed to copy image. Your browser might block cross-origin copying, or the image format might not be supported.",
-            );
-            setTimeout(() => setErrorMsg(""), 3000);
+            setError({ open: true, message: "Couldn't copy the image. Try downloading it instead." });
+            return false;
         }
     };
 
-    const handleDownload = () => {
-        const link = document.createElement("a");
-        const fileName = `${image.image_name}${image.image_ext}`;
-        link.href = `${image.urlOrig}?download=true&name=${encodeURIComponent(fileName)}`;
-        // Suggest a filename
-        link.download = fileName;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+    const handleDownload = async () => {
+        await downloadFile(image.urlOrig, `${image.image_name}${image.image_ext}`);
+        return true;
     };
 
     const handleImageLoad = (e) => {
@@ -187,109 +156,166 @@ export default function ImageModal({ images, selectedIndex, onClose, onNavigate 
         setDimensions(`${e.target.videoWidth} × ${e.target.videoHeight}`);
     };
 
-    return (
-        <div className="modal-overlay" onClick={handleBackgroundClick}>
-            {errorMsg && <div className="modal-error-popup">{errorMsg}</div>}
-            <div className="modal-content">
-                <button className="modal-close" onClick={onClose} aria-label="Close">
-                    ×
-                </button>
+    const mediaSx = [
+        checkerboard(),
+        { gridArea: "1 / 1", maxWidth: "100%", maxHeight: "100%", borderRadius: 1, cursor: "default" },
+    ];
 
-                <div className="modal-image-container">
-                    {image.image_ext === ".mp4" ? (
-                        <video
+    return (
+        <Dialog
+            open
+            fullScreen
+            onClose={onClose}
+            aria-labelledby={titleId}
+            // The page stays visible around the image, so it's clear that a click there goes back to it.
+            slotProps={{
+                paper: { sx: { bgcolor: "transparent", backgroundImage: "none", boxShadow: "none" } },
+                backdrop: { sx: { bgcolor: "rgba(0, 0, 0, 0.85)" } },
+            }}
+        >
+            <FloatingButton onClick={onClose} aria-label="Close" sx={{ top: 12, right: 12 }}>
+                <Close />
+            </FloatingButton>
+
+            <Box
+                sx={{
+                    display: "grid",
+                    flex: 1,
+                    minHeight: 0,
+                    gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) 380px" },
+                    gridTemplateRows: { xs: "55vh auto", md: "minmax(0, 1fr)" },
+                    overflowY: { xs: "auto", md: "visible" },
+                }}
+            >
+                <Box
+                    data-testid="image-area"
+                    // Clicking anywhere around the image closes it.
+                    onClick={(e) => e.target === e.currentTarget && onClose()}
+                    sx={{
+                        position: "relative",
+                        display: "grid",
+                        gridTemplate: "minmax(0, 1fr) / minmax(0, 1fr)",
+                        placeItems: "center",
+                        minHeight: 0,
+                        px: { xs: 2, md: 9 },
+                        pt: 8,
+                        pb: 2,
+                        cursor: "zoom-out",
+                    }}
+                >
+                    <Typography
+                        variant="body2"
+                        sx={{
+                            position: "absolute",
+                            top: 20,
+                            left: 12,
+                            px: 1,
+                            borderRadius: 1,
+                            bgcolor: "common.black",
+                            color: "common.white",
+                            pointerEvents: "none",
+                        }}
+                    >
+                        {selectedIndex + 1} / {images.length}
+                    </Typography>
+
+                    {isVideo ? (
+                        <Box
+                            component="video"
                             src={image.urlOrig}
-                            className="modal-image checkerboard-bg"
                             controls
                             autoPlay
                             loop
                             onLoadedMetadata={handleVideoLoad}
+                            sx={mediaSx}
                         />
                     ) : (
-                        <img
+                        <Box
+                            component="img"
                             src={image.urlWebp}
                             alt={image.image_name || "Gallery image"}
-                            className="modal-image checkerboard-bg"
                             onLoad={handleImageLoad}
+                            sx={mediaSx}
                         />
                     )}
 
                     {selectedIndex > 0 && (
-                        <button
-                            className="modal-nav prev"
-                            onClick={() => onNavigate(selectedIndex - 1)}
-                            aria-label="Previous Image"
-                        >
-                            ‹
-                        </button>
+                        <NavButton side="left" label="Previous Image" onClick={() => onNavigate(selectedIndex - 1)}>
+                            <ChevronLeft />
+                        </NavButton>
                     )}
-
                     {selectedIndex < images.length - 1 && (
-                        <button
-                            className="modal-nav next"
-                            onClick={() => onNavigate(selectedIndex + 1)}
-                            aria-label="Next Image"
-                        >
-                            ›
-                        </button>
+                        <NavButton side="right" label="Next Image" onClick={() => onNavigate(selectedIndex + 1)}>
+                            <ChevronRight />
+                        </NavButton>
                     )}
-                </div>
+                </Box>
 
-                <div className="modal-info-bar">
-                    <div className="modal-details">
-                        <h3 className="modal-title">{image.image_name || "Untitled"}</h3>
-                        <div className="modal-meta">
-                            {image.image_type && <span className="modal-tag type-tag">{image.image_type}</span>}
-                            {image.source &&
-                                (isUrl(image.source) ? (
-                                    <a
+                <Box sx={{ bgcolor: "background.default", px: { xs: 2, md: 3 }, py: 2, overflowY: { md: "auto" } }}>
+                    <Typography
+                        id={titleId}
+                        variant="h5"
+                        component="h2"
+                        // On a wide screen the close button sits beside it.
+                        sx={{ pr: { md: 5 }, mb: 2, overflowWrap: "anywhere" }}
+                    >
+                        {image.image_name || "Untitled"}
+                    </Typography>
+
+                    {/* Keyed, so a spinner doesn't carry over to the next image. */}
+                    <Box key={image.image_id} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mb: 3 }}>
+                        <ActionButton variant="contained" onClick={handleDownload}>
+                            Download Original
+                        </ActionButton>
+                        {image.image_ext !== ".gif" && !isVideo && (
+                            <ActionButton variant="outlined" onClick={handleCopyImage} doneLabel="Copied!">
+                                Copy Image
+                            </ActionButton>
+                        )}
+                        <ActionButton variant="outlined" onClick={handleCopyLink} doneLabel="Copied!">
+                            Copy Link
+                        </ActionButton>
+                    </Box>
+
+                    <DetailsTable
+                        rows={[
+                            ["Type", image.image_type],
+                            [
+                                "Source",
+                                isUrl(image.source) ? (
+                                    <Link
                                         href={toHref(image.source)}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="modal-tag source-tag source-link"
+                                        underline="hover"
                                         title={image.source}
-                                        aria-label={`Source: ${image.source}`}
                                     >
-                                        <span className="source-link-icon">🔗</span>
-                                        <span className="source-link-url">{formatUrlForDisplay(image.source)}</span>
-                                    </a>
+                                        {formatUrlForDisplay(image.source)}
+                                    </Link>
                                 ) : (
-                                    <span className="modal-tag source-tag" title={image.source}>
-                                        Source: {image.source}
-                                    </span>
-                                ))}
-                            <span className="modal-tag id-tag">ID: {image.image_id}</span>
-                            {dimensions && <span className="modal-tag dim-tag">{dimensions}</span>}
-                            {fileSize && <span className="modal-tag size-tag">{fileSize}</span>}
-                            <span className="modal-tag ext-tag">Original: {image.image_ext.toUpperCase()}</span>
-                        </div>
-                    </div>
+                                    image.source
+                                ),
+                            ],
+                            ["ID", image.image_id],
+                            ["Original format", image.image_ext?.replace(".", "").toUpperCase()],
+                            // Looked up after the image opens. The dash keeps the rows from jumping.
+                            ["Dimensions", dimensions ?? "–"],
+                            ["Size", fileSize ?? "–"],
+                        ]}
+                    />
+                </Box>
+            </Box>
 
-                    <div className="modal-actions">
-                        <button className="modal-action-btn" onClick={handleCopyLink} title="Copy Link">
-                            <span className="icon">🔗</span>
-                            {copiedLink ? "Copied Link!" : "Copy Link"}
-                        </button>
-                        {image.image_ext !== ".gif" && image.image_ext !== ".mp4" && (
-                            <button
-                                className="modal-action-btn"
-                                onClick={handleCopyImage}
-                                title="Copy Original Image Data"
-                            >
-                                <span className="icon">📋</span>
-                                {copiedImage ? "Copied Image!" : "Copy Image"}
-                            </button>
-                        )}
-                        <button className="modal-action-btn primary" onClick={handleDownload} title="Download Original">
-                            <span className="icon">⬇️</span>
-                            Download Original
-                        </button>
-                    </div>
-                </div>
-            </div>
-            <div className="modal-counter">
-                {selectedIndex + 1} / {images.length}
-            </div>
-        </div>
+            <Snackbar
+                open={error.open}
+                autoHideDuration={4000}
+                onClose={closeError}
+                anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+            >
+                <Alert severity="error" variant="filled" onClose={closeError}>
+                    {error.message}
+                </Alert>
+            </Snackbar>
+        </Dialog>
     );
 }
